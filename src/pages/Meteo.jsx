@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
+import { useMeteo } from '../context/MeteoContext'
 
 const API_KEY = import.meta.env.VITE_WEATHER_API_KEY
 
-// Fond dynamique selon les conditions météo
 function getBg(condition) {
   if (condition === 'Clear')        return 'from-amber-400 to-orange-500'
   if (condition === 'Clouds')       return 'from-gray-400 to-slate-600'
@@ -13,10 +13,22 @@ function getBg(condition) {
   return 'from-blue-400 to-indigo-600'
 }
 
+// Extrait un seul résultat par jour depuis les prévisions
+function extraireJours(liste) {
+  const jours = {}
+  liste.forEach(item => {
+    const date = item.dt_txt.split(' ')[0]
+    if (!jours[date]) jours[date] = item
+  })
+  return Object.values(jours).slice(1, 6) // 5 prochains jours
+}
+
 function Meteo() {
   const { ville } = useParams()
   const navigate = useNavigate()
+  const { ajouterRecherche } = useMeteo()
   const [meteo, setMeteo] = useState(null)
+  const [previsions, setPrevisions] = useState([])
   const [chargement, setChargement] = useState(true)
   const [erreur, setErreur] = useState(null)
 
@@ -24,13 +36,19 @@ function Meteo() {
     setChargement(true)
     setErreur(null)
 
-    fetch(`https://api.openweathermap.org/data/2.5/weather?q=${ville}&appid=${API_KEY}&units=metric&lang=fr`)
-      .then(res => {
-        if (!res.ok) throw new Error('Ville introuvable')
-        return res.json()
+    // Deux appels API en parallèle
+    Promise.all([
+      fetch(`https://api.openweathermap.org/data/2.5/weather?q=${ville}&appid=${API_KEY}&units=metric&lang=fr`),
+      fetch(`https://api.openweathermap.org/data/2.5/forecast?q=${ville}&appid=${API_KEY}&units=metric&lang=fr`)
+    ])
+      .then(([res1, res2]) => {
+        if (!res1.ok || !res2.ok) throw new Error('Ville introuvable')
+        return Promise.all([res1.json(), res2.json()])
       })
-      .then(data => {
-        setMeteo(data)
+      .then(([meteoData, forecastData]) => {
+        setMeteo(meteoData)
+        setPrevisions(extraireJours(forecastData.list))
+        ajouterRecherche(meteoData.name)
         setChargement(false)
       })
       .catch(err => {
@@ -48,10 +66,7 @@ function Meteo() {
   if (erreur) return (
     <div className="min-h-screen bg-gradient-to-br from-blue-400 to-indigo-600 flex items-center justify-center flex-col gap-4">
       <p className="text-white text-xl">❌ {erreur}</p>
-      <button
-        onClick={() => navigate('/')}
-        className="bg-white text-indigo-600 font-semibold px-6 py-3 rounded-xl hover:bg-indigo-50 transition-colors"
-      >
+      <button onClick={() => navigate('/')} className="bg-white text-indigo-600 font-semibold px-6 py-3 rounded-xl hover:bg-indigo-50 transition-colors">
         Réessayer
       </button>
     </div>
@@ -61,39 +76,58 @@ function Meteo() {
   const bg = getBg(meteo.weather[0].main)
 
   return (
-    <div className={`min-h-screen bg-gradient-to-br ${bg} flex items-center justify-center px-4`}>
-      <div className="bg-white/20 backdrop-blur-sm rounded-3xl p-8 text-white text-center w-full max-w-sm shadow-xl">
+    <div className={`min-h-screen bg-gradient-to-br ${bg} flex items-center justify-center px-4 py-10`}>
+      <div className="w-full max-w-sm">
 
-        {/* Ville */}
-        <h1 className="text-4xl font-bold">{meteo.name}</h1>
-        <p className="text-blue-100 mt-1">{meteo.sys.country}</p>
+        {/* Carte principale */}
+        <div className="bg-white/20 backdrop-blur-sm rounded-3xl p-8 text-white text-center shadow-xl">
+          <h1 className="text-4xl font-bold">{meteo.name}</h1>
+          <p className="text-white/70 mt-1">{meteo.sys.country}</p>
+          <img src={icone} alt={meteo.weather[0].description} className="w-24 h-24 mx-auto my-2" />
+          <p className="text-7xl font-bold">{Math.round(meteo.main.temp)}°</p>
+          <p className="text-white/80 capitalize mt-1">{meteo.weather[0].description}</p>
 
-        {/* Icône + température */}
-        <img src={icone} alt={meteo.weather[0].description} className="w-24 h-24 mx-auto my-2" />
-        <p className="text-7xl font-bold">{Math.round(meteo.main.temp)}°</p>
-        <p className="text-blue-100 capitalize mt-1">{meteo.weather[0].description}</p>
-
-        {/* Détails */}
-        <div className="grid grid-cols-3 gap-4 mt-8 bg-white/10 rounded-2xl p-4">
-          <div>
-            <p className="text-blue-100 text-xs">Ressenti</p>
-            <p className="font-semibold">{Math.round(meteo.main.feels_like)}°</p>
+          <div className="grid grid-cols-3 gap-4 mt-8 bg-white/10 rounded-2xl p-4">
+            <div>
+              <p className="text-white/60 text-xs">Ressenti</p>
+              <p className="font-semibold">{Math.round(meteo.main.feels_like)}°</p>
+            </div>
+            <div>
+              <p className="text-white/60 text-xs">Humidité</p>
+              <p className="font-semibold">{meteo.main.humidity}%</p>
+            </div>
+            <div>
+              <p className="text-white/60 text-xs">Vent</p>
+              <p className="font-semibold">{Math.round(meteo.wind.speed * 3.6)} km/h</p>
+            </div>
           </div>
-          <div>
-            <p className="text-blue-100 text-xs">Humidité</p>
-            <p className="font-semibold">{meteo.main.humidity}%</p>
-          </div>
-          <div>
-            <p className="text-blue-100 text-xs">Vent</p>
-            <p className="font-semibold">{Math.round(meteo.wind.speed * 3.6)} km/h</p>
+        </div>
+
+        {/* Prévisions 5 jours */}
+        <div className="bg-white/20 backdrop-blur-sm rounded-3xl p-5 mt-4 shadow-xl">
+          <p className="text-white/70 text-xs uppercase tracking-wider mb-3">Prévisions 5 jours</p>
+          <div className="space-y-2">
+            {previsions.map(jour => (
+              <div key={jour.dt} className="flex items-center justify-between text-white">
+                <span className="text-sm w-24">
+                  {new Date(jour.dt * 1000).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}
+                </span>
+                <img
+                  src={`https://openweathermap.org/img/wn/${jour.weather[0].icon}.png`}
+                  alt={jour.weather[0].description}
+                  className="w-8 h-8"
+                />
+                <span className="text-sm capitalize text-white/70 flex-1 text-center hidden sm:block">
+                  {jour.weather[0].description}
+                </span>
+                <span className="font-semibold">{Math.round(jour.main.temp)}°</span>
+              </div>
+            ))}
           </div>
         </div>
 
         {/* Retour */}
-        <button
-          onClick={() => navigate('/')}
-          className="mt-6 text-blue-100 hover:text-white text-sm transition-colors"
-        >
+        <button onClick={() => navigate('/')} className="mt-5 text-white/70 hover:text-white text-sm transition-colors w-full text-center">
           ← Nouvelle recherche
         </button>
 

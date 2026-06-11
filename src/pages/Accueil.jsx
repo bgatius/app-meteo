@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useMeteo } from '../context/MeteoContext'
 
 function Accueil() {
   const [ville, setVille] = useState('')
   const navigate = useNavigate()
+  const { historique } = useMeteo()
 
   function rechercherVille(e) {
     e.preventDefault()
@@ -32,6 +34,22 @@ function Accueil() {
             Rechercher
           </button>
         </form>
+        {historique.length > 0 && (
+          <div className="mt-6">
+            <p className="text-blue-100 text-sm mb-2">Recherches récentes</p>
+            <div className="flex flex-wrap gap-2 justify-center">
+              {historique.map(ville => (
+                <button
+                  key={ville}
+                  onClick={() => navigate(`/meteo/${ville}`)}
+                  className="bg-white/20 hover:bg-white/30 text-white text-sm px-4 py-2 rounded-full transition-colors"
+                >
+                  {ville}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
