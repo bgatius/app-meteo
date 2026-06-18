@@ -4,7 +4,28 @@ import { useMeteo } from '../context/MeteoContext'
 
 const API_KEY = import.meta.env.VITE_WEATHER_API_KEY
 
-function getBg(condition) {
+// --- Description des données de l'API ---
+interface MeteoData {
+  name: string
+  sys: { country: string }
+  weather: { icon: string; description: string; main: string }[]
+  main: { temp: number; feels_like: number; humidity: number }
+  wind: { speed: number }
+}
+
+interface PrevisionItem {
+  dt: number
+  dt_txt: string
+  weather: { icon: string; description: string }[]
+  main: { temp: number }
+}
+
+interface ForecastResponse {
+  list: PrevisionItem[]
+}
+
+// --- Fonctions utilitaires ---
+function getBg(condition: string): string {
   if (condition === 'Clear')        return 'from-amber-400 to-orange-500'
   if (condition === 'Clouds')       return 'from-gray-400 to-slate-600'
   if (condition === 'Rain' || condition === 'Drizzle') return 'from-slate-500 to-blue-900'
@@ -13,37 +34,39 @@ function getBg(condition) {
   return 'from-blue-400 to-indigo-600'
 }
 
-// Extrait un seul résultat par jour depuis les prévisions
-function extraireJours(liste) {
-  const jours = {}
+function extraireJours(liste: PrevisionItem[]): PrevisionItem[] {
+  const jours: Record<string, PrevisionItem> = {}
   liste.forEach(item => {
     const date = item.dt_txt.split(' ')[0]
     if (!jours[date]) jours[date] = item
   })
-  return Object.values(jours).slice(1, 6) // 5 prochains jours
+  return Object.values(jours).slice(1, 6)
 }
 
 function Meteo() {
   const { ville } = useParams()
   const navigate = useNavigate()
   const { ajouterRecherche } = useMeteo()
-  const [meteo, setMeteo] = useState(null)
-  const [previsions, setPrevisions] = useState([])
-  const [chargement, setChargement] = useState(true)
-  const [erreur, setErreur] = useState(null)
+
+  const [meteo, setMeteo] = useState<MeteoData | null>(null)
+  const [previsions, setPrevisions] = useState<PrevisionItem[]>([])
+  const [chargement, setChargement] = useState<boolean>(true)
+  const [erreur, setErreur] = useState<string | null>(null)
 
   useEffect(() => {
     setChargement(true)
     setErreur(null)
 
-    // Deux appels API en parallèle
     Promise.all([
       fetch(`https://api.openweathermap.org/data/2.5/weather?q=${ville}&appid=${API_KEY}&units=metric&lang=fr`),
       fetch(`https://api.openweathermap.org/data/2.5/forecast?q=${ville}&appid=${API_KEY}&units=metric&lang=fr`)
     ])
       .then(([res1, res2]) => {
         if (!res1.ok || !res2.ok) throw new Error('Ville introuvable')
-        return Promise.all([res1.json(), res2.json()])
+        return Promise.all([
+          res1.json() as Promise<MeteoData>,
+          res2.json() as Promise<ForecastResponse>
+        ])
       })
       .then(([meteoData, forecastData]) => {
         setMeteo(meteoData)
@@ -51,7 +74,7 @@ function Meteo() {
         ajouterRecherche(meteoData.name)
         setChargement(false)
       })
-      .catch(err => {
+      .catch((err: Error) => {
         setErreur(err.message)
         setChargement(false)
       })
@@ -63,9 +86,9 @@ function Meteo() {
     </div>
   )
 
-  if (erreur) return (
+  if (erreur || !meteo) return (
     <div className="min-h-screen bg-gradient-to-br from-blue-400 to-indigo-600 flex items-center justify-center flex-col gap-4">
-      <p className="text-white text-xl">❌ {erreur}</p>
+      <p className="text-white text-xl">❌ {erreur ?? 'Erreur'}</p>
       <button onClick={() => navigate('/')} className="bg-white text-indigo-600 font-semibold px-6 py-3 rounded-xl hover:bg-indigo-50 transition-colors">
         Réessayer
       </button>
@@ -79,7 +102,6 @@ function Meteo() {
     <div className={`min-h-screen bg-gradient-to-br ${bg} flex items-center justify-center px-4 py-10`}>
       <div className="w-full max-w-sm">
 
-        {/* Carte principale */}
         <div className="bg-white/20 backdrop-blur-sm rounded-3xl p-8 text-white text-center shadow-xl">
           <h1 className="text-4xl font-bold">{meteo.name}</h1>
           <p className="text-white/70 mt-1">{meteo.sys.country}</p>
@@ -103,7 +125,6 @@ function Meteo() {
           </div>
         </div>
 
-        {/* Prévisions 5 jours */}
         <div className="bg-white/20 backdrop-blur-sm rounded-3xl p-5 mt-4 shadow-xl">
           <p className="text-white/70 text-xs uppercase tracking-wider mb-3">Prévisions 5 jours</p>
           <div className="space-y-2">
@@ -126,7 +147,6 @@ function Meteo() {
           </div>
         </div>
 
-        {/* Retour */}
         <button onClick={() => navigate('/')} className="mt-5 text-white/70 hover:text-white text-sm transition-colors w-full text-center">
           ← Nouvelle recherche
         </button>

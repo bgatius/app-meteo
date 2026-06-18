@@ -7,7 +7,7 @@ function Accueil() {
   const navigate = useNavigate()
   const { historique } = useMeteo()
 
-  function rechercherVille(e) {
+  function rechercherVille(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
     if (ville.trim() === '') return
     navigate(`/meteo/${ville}`)
@@ -34,17 +34,18 @@ function Accueil() {
             Rechercher
           </button>
         </form>
+
         {historique.length > 0 && (
           <div className="mt-6">
             <p className="text-blue-100 text-sm mb-2">Recherches récentes</p>
             <div className="flex flex-wrap gap-2 justify-center">
-              {historique.map(ville => (
+              {historique.map(v => (
                 <button
-                  key={ville}
-                  onClick={() => navigate(`/meteo/${ville}`)}
+                  key={v}
+                  onClick={() => navigate(`/meteo/${v}`)}
                   className="bg-white/20 hover:bg-white/30 text-white text-sm px-4 py-2 rounded-full transition-colors"
                 >
-                  {ville}
+                  {v}
                 </button>
               ))}
             </div>
